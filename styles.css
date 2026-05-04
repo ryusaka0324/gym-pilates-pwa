@@ -924,6 +924,39 @@ input:focus, select:focus, textarea:focus {
   100% { transform: scale(1); }
 }
 
+
+/* iOS Safari form control fixes */
+input[type="date"],
+input[type="number"],
+input[type="text"],
+select,
+textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+
+input[type="date"] {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@supports (-webkit-touch-callout: none) {
+  input[type="date"],
+  select {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .panel,
+  form label,
+  .two-col > label {
+    min-width: 0;
+  }
+}
+
 @media (max-width: 560px) {
   .app-shell { padding-inline: 12px; }
   .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
