@@ -3,30 +3,50 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#c39bb8" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#fbf6f3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Fit Log" />
+  <meta name="description" content="ジム・ピラティスに行った日と内容をカレンダーで見返すための記録アプリ。" />
   <title>Fit Log | ジム・ピラティス記録</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>
+    // 描画前にテーマを決めて、ちらつきを防ぐ
+    (function () {
+      var theme = "auto";
+      try {
+        var saved = JSON.parse(localStorage.getItem("fit-log-settings-v1") || "{}");
+        if (saved && (saved.theme === "light" || saved.theme === "dark")) theme = saved.theme;
+      } catch (e) { /* 読めなければ自動 */ }
+      if (theme === "auto") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
 </head>
-<body>
-  <div class="app-shell">
-    <header class="hero">
-      <div>
-        <p class="eyebrow">Wellness / Gym / Pilates</p>
+<body data-view="logView">
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="brand">
         <h1>Fit Log</h1>
-        <p class="lead">整える日も、鍛える日も、心地よく続けるための記録PWA。</p>
-        <p id="iosInstallHint" class="install-hint hidden">iPhoneはSafariの共有ボタンから「ホーム画面に追加」でPWA化できます。</p>
+        <p class="lead">整える日も、鍛える日も。</p>
       </div>
       <button id="installButton" class="ghost-button hidden" type="button">ホームに追加</button>
     </header>
 
+    <div id="iosInstallHint" class="install-hint hidden">
+      <p>Safariの共有ボタンから「ホーム画面に追加」すると、アプリのように使えます。</p>
+      <button id="dismissInstallHint" class="hint-close" type="button" aria-label="案内を閉じる">×</button>
+    </div>
+
     <section class="summary-grid" aria-label="今月の概要">
       <article class="stat-card">
-        <span id="monthLabel" class="stat-label">今月</span>
+        <span class="stat-label">今月</span>
         <strong id="monthCount">0</strong>
         <span class="stat-unit">回</span>
       </article>
@@ -47,16 +67,9 @@
       </article>
     </section>
 
-    <nav class="tabs" aria-label="画面切替">
-      <button class="tab active" data-view="logView" type="button">記録</button>
-      <button class="tab" data-view="calendarView" type="button">カレンダー</button>
-      <button class="tab" data-view="historyView" type="button">履歴</button>
-      <button class="tab" data-view="rewardsView" type="button">ご褒美</button>
-      <button class="tab" data-view="settingsView" type="button">設定</button>
-    </nav>
-
     <main>
-      <section id="logView" class="view active">
+      <!-- 記録 -->
+      <section id="logView" class="view active" role="tabpanel" aria-labelledby="tab-logView" tabindex="-1">
         <div class="panel quick-panel">
           <div class="panel-title-row compact">
             <div>
@@ -64,21 +77,16 @@
               <p>行った事実だけを先に残す。詳細は後から編集できます。</p>
             </div>
           </div>
-          <div class="quick-grid" aria-label="クイック記録">
-            <button class="quick-button" type="button" data-quick-type="gym" data-quick-offset="0">今日ジム</button>
-            <button class="quick-button pilates" type="button" data-quick-type="pilates" data-quick-offset="0">今日ピラティス</button>
-            <button class="quick-button soft" type="button" data-quick-type="gym" data-quick-offset="-1">昨日ジム</button>
-            <button class="quick-button soft pilates" type="button" data-quick-type="pilates" data-quick-offset="-1">昨日ピラティス</button>
-          </div>
+          <div id="quickGrid" class="quick-grid"></div>
         </div>
 
-        <form id="logForm" class="panel">
+        <form id="logForm" class="panel" novalidate>
           <div class="panel-title-row">
             <div>
-              <h2>今日の記録</h2>
-              <p>最低限、日付と種別だけで保存できます。</p>
+              <h2 id="formTitle">記録する</h2>
+              <p id="formLead">最低限、日付と種別だけで保存できます。</p>
             </div>
-            <button id="resetFormButton" class="text-button" type="button">リセット</button>
+            <button id="resetFormButton" class="text-button" type="button">クリア</button>
           </div>
 
           <input type="hidden" id="editingId" />
@@ -106,8 +114,11 @@
 
           <div class="two-col">
             <label>
-              <span>時間</span>
-              <input id="durationInput" type="number" min="0" max="600" inputmode="numeric" placeholder="60" />
+              <span>時間（分）</span>
+              <span class="input-suffix">
+                <input id="durationInput" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="60" />
+                <span class="suffix" aria-hidden="true">分</span>
+              </span>
             </label>
             <label>
               <span>強度</span>
@@ -127,39 +138,64 @@
             <textarea id="memoInput" rows="4" maxlength="500" placeholder="重量、種目、身体の感じ、次回の注意点など"></textarea>
           </label>
 
-          <button class="primary-button" type="submit">保存する</button>
+          <div class="form-actions">
+            <button id="cancelEditButton" class="secondary-button hidden" type="button">編集をやめる</button>
+            <button id="submitButton" class="primary-button" type="submit">保存する</button>
+          </div>
         </form>
       </section>
 
-      <section id="calendarView" class="view">
+      <!-- カレンダー -->
+      <section id="calendarView" class="view" role="tabpanel" aria-labelledby="tab-calendarView" tabindex="-1">
         <div class="panel calendar-panel">
           <div class="calendar-header">
             <button id="prevMonth" class="icon-button" type="button" aria-label="前の月">‹</button>
-            <h2 id="calendarTitle">----</h2>
+            <div class="calendar-heading">
+              <h2 id="calendarTitle" aria-live="polite">----</h2>
+              <button id="thisMonthButton" class="text-button small hidden" type="button">今月に戻る</button>
+            </div>
             <button id="nextMonth" class="icon-button" type="button" aria-label="次の月">›</button>
           </div>
-          <div class="calendar-weekdays" aria-hidden="true">
-            <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
-          </div>
-          <div id="calendarGrid" class="calendar-grid" aria-label="カレンダー"></div>
+          <div id="calendarWeekdays" class="calendar-weekdays" aria-hidden="true"></div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+          <ul id="calendarLegend" class="legend" aria-label="色の意味"></ul>
         </div>
+
         <div class="panel">
           <div class="panel-title-row compact">
             <h2 id="selectedDateTitle">選択日の記録</h2>
-            <button id="clearSelectedDate" class="text-button" type="button">選択解除</button>
+            <button id="clearSelectedDate" class="text-button hidden" type="button">選択解除</button>
           </div>
-          <div id="selectedDateLogs" class="log-list empty-space"></div>
+          <div id="selectedDateLogs" class="log-list"></div>
+          <button id="addForSelectedDate" class="secondary-button add-for-date hidden" type="button">＋ この日に記録を追加</button>
+        </div>
+
+        <div class="panel" aria-labelledby="statsTitle">
+          <div class="panel-title-row compact">
+            <h2 id="statsTitle">月の統計</h2>
+          </div>
+          <div id="statsTiles" class="stats-tiles"></div>
+
+          <h3 class="sub-heading">種別の内訳</h3>
+          <div id="typeBreakdown" class="breakdown"></div>
+
+          <h3 class="sub-heading">直近8週の回数</h3>
+          <div id="weeklyChart" class="weekly-chart"></div>
         </div>
       </section>
 
-      <section id="historyView" class="view">
+      <!-- 履歴 -->
+      <section id="historyView" class="view" role="tabpanel" aria-labelledby="tab-historyView" tabindex="-1">
         <div class="panel">
           <div class="panel-title-row">
             <div>
               <h2>履歴</h2>
-              <p>新しい順。編集・削除できます。</p>
+              <p id="historyLead">新しい順。編集・削除できます。</p>
             </div>
-            <select id="historyFilter" class="small-select" aria-label="履歴フィルター">
+          </div>
+          <div class="history-tools">
+            <input id="historySearch" type="search" placeholder="内容・メモで検索" aria-label="内容・メモで検索" />
+            <select id="historyFilter" class="small-select" aria-label="種別で絞り込み">
               <option value="all">全部</option>
               <option value="gym">ジム</option>
               <option value="pilates">ピラティス</option>
@@ -168,16 +204,17 @@
               <option value="other">その他</option>
             </select>
           </div>
-          <div id="historyList" class="log-list"></div>
+          <div id="historyList" class="history-list"></div>
         </div>
       </section>
 
-      <section id="rewardsView" class="view">
+      <!-- ご褒美 -->
+      <section id="rewardsView" class="view" role="tabpanel" aria-labelledby="tab-rewardsView" tabindex="-1">
         <div class="panel">
           <div class="panel-title-row">
             <div>
               <h2>ご褒美設定</h2>
-              <p>達成条件を満たすと、保存時にお祝いが表示されます。</p>
+              <p>週の目標回数を達成すると、お祝いが表示されます。</p>
             </div>
             <button id="addRewardButton" class="text-button" type="button">＋ 追加</button>
           </div>
@@ -192,12 +229,41 @@
         </div>
       </section>
 
-      <section id="settingsView" class="view">
+      <!-- 設定 -->
+      <section id="settingsView" class="view" role="tabpanel" aria-labelledby="tab-settingsView" tabindex="-1">
+        <div class="panel">
+          <h2>表示</h2>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>週の始まり</span>
+              <select id="weekStartSelect" class="small-select">
+                <option value="0">日曜日</option>
+                <option value="1">月曜日</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>テーマ</span>
+              <select id="themeSelect" class="small-select">
+                <option value="auto">端末に合わせる</option>
+                <option value="light">ライト</option>
+                <option value="dark">ダーク</option>
+              </select>
+            </label>
+            <fieldset class="setting-fieldset">
+              <legend>クイック記録に出す種別</legend>
+              <div id="quickTypeOptions" class="chip-options"></div>
+            </fieldset>
+          </div>
+        </div>
+
         <div class="panel">
           <h2>バックアップ</h2>
-          <p class="muted">GitHub Pagesだけではアカウント同期はできません。機種変更・ブラウザ削除対策としてJSONを書き出してください。</p>
-          <div id="backupStatus" class="backup-status muted">確認中...</div>
-          <p class="muted small">iPhoneの場合、書き出すと共有シートが開きます。「ファイルに保存」→ iCloud Drive を選択すると、機種変更後も復元できます。</p>
+          <p class="muted">記録はこの端末のブラウザの中だけに保存されます。機種変更やブラウザのデータ削除に備えて、月1回を目安にJSONを書き出してください。</p>
+          <div class="status-row">
+            <div id="backupStatus" class="status-pill neutral">確認中...</div>
+            <div id="persistStatus" class="status-pill neutral hidden"></div>
+          </div>
+          <p class="muted small">iPhoneでは書き出すと共有シートが開きます。「"ファイル"に保存」→ iCloud Drive を選ぶと、機種変更後も復元できます。</p>
           <div class="button-stack">
             <button id="exportButton" class="secondary-button" type="button">JSONを書き出す</button>
             <label class="file-button">
@@ -211,23 +277,51 @@
         <div class="panel">
           <h2>使い方</h2>
           <ol class="howto">
-            <li>GitHub Pagesに配置する。</li>
-            <li>スマホでURLを開く。</li>
-            <li>iPhoneならSafariの共有メニューから「ホーム画面に追加」。</li>
-            <li>記録は端末内に保存されます。ネットがなくても開けます。</li>
+            <li>「記録」タブのクイック記録で、行った日をワンタップで残せます。</li>
+            <li>内容・時間・メモは、後からカレンダーや履歴の「編集」で書き足せます。</li>
+            <li>「ご褒美」で週の目標回数とご褒美を決めておくと、達成したときにお祝いが出ます。</li>
+            <li>記録はネットがなくても見られます。この端末の中だけに保存されるので、ときどき書き出してください。</li>
+            <li>iPhoneはSafariの共有ボタン →「ホーム画面に追加」で、アプリのように起動できます。</li>
           </ol>
+          <p id="appVersion" class="muted small version"></p>
         </div>
       </section>
     </main>
+  </div>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <nav id="tabbar" class="tabbar" role="tablist" aria-label="画面切替">
+    <button id="tab-logView" class="tab active" role="tab" aria-selected="true" aria-controls="logView" data-view="logView" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+      <span>記録</span>
+    </button>
+    <button id="tab-calendarView" class="tab" role="tab" aria-selected="false" aria-controls="calendarView" data-view="calendarView" type="button" tabindex="-1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      <span>カレンダー</span>
+    </button>
+    <button id="tab-historyView" class="tab" role="tab" aria-selected="false" aria-controls="historyView" data-view="historyView" type="button" tabindex="-1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+      <span>履歴</span>
+    </button>
+    <button id="tab-rewardsView" class="tab" role="tab" aria-selected="false" aria-controls="rewardsView" data-view="rewardsView" type="button" tabindex="-1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7M12 8.5v12M12 8.5c-1.5-3.5-5.5-4-5.5-1.5 0 1.5 2.5 1.5 5.5 1.5zM12 8.5c1.5-3.5 5.5-4 5.5-1.5 0 1.5-2.5 1.5-5.5 1.5z"/></svg>
+      <span>ご褒美</span>
+    </button>
+    <button id="tab-settingsView" class="tab" role="tab" aria-selected="false" aria-controls="settingsView" data-view="settingsView" type="button" tabindex="-1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span id="toastMessage" class="toast-message"></span>
+    <button id="toastAction" class="toast-action hidden" type="button"></button>
   </div>
 
   <!-- ご褒美編集モーダル -->
   <div id="rewardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rewardModalTitle">
     <div class="modal">
       <h2 id="rewardModalTitle">ご褒美を追加</h2>
-      <form id="rewardForm">
+      <form id="rewardForm" novalidate>
         <input type="hidden" id="rewardEditingId" />
         <label>
           <span>ご褒美の内容</span>
@@ -248,7 +342,7 @@
           <span>週に何回で達成？</span>
           <input id="rewardTargetCount" type="number" min="1" max="14" inputmode="numeric" value="3" required />
         </label>
-        <p class="muted small">週は日曜始まりで集計されます。</p>
+        <p id="rewardWeekNote" class="muted small">週は日曜始まりで集計されます。</p>
         <div class="modal-actions">
           <button type="button" class="text-button" id="rewardCancelButton">キャンセル</button>
           <button type="submit" class="primary-button">保存</button>
@@ -258,9 +352,9 @@
   </div>
 
   <!-- 達成お祝いモーダル -->
-  <div id="celebrationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="celebrationTitle">
+  <div id="celebrationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="celebrationTitle" aria-describedby="celebrationCondition">
     <div class="modal celebration">
-      <div class="celebration-emoji">🎉</div>
+      <div class="celebration-emoji" aria-hidden="true">🎉</div>
       <h2 id="celebrationTitle">達成しました！</h2>
       <p class="celebration-condition" id="celebrationCondition"></p>
       <div class="celebration-reward">
@@ -268,6 +362,7 @@
         <strong id="celebrationReward"></strong>
       </div>
       <div class="modal-actions center">
+        <button type="button" class="text-button" id="celebrationLaterButton">あとで</button>
         <button type="button" class="primary-button" id="celebrationCloseButton">受け取る</button>
       </div>
     </div>
